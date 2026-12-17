@@ -152,7 +152,16 @@ class WhatsAppService {
     });
 
     this.attachEventListeners();
-    await this.client.initialize();
+    try {
+      await this.client.initialize();
+    } catch (err) {
+      this.isReady = false;
+      this.isAuthenticated = false;
+      this.lastDisconnectReason = err?.message || 'WhatsApp client initialization failed';
+      this.client = null;
+      this.setState(CONNECTION_STATES.DISCONNECTED, { reason: this.lastDisconnectReason });
+      throw err;
+    }
   }
 
   /**
