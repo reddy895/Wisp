@@ -7,6 +7,10 @@ const qrcode = require('qrcode-terminal');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
 const { toWhatsAppId, normalizePhoneNumber } = require('../utils/phoneValidator');
+const {
+  validateLocalMediaPath,
+  assertSafeResolvedMediaUrl,
+} = require('../utils/mediaValidator');
 
 const CONNECTION_STATES = Object.freeze({
   INITIALIZING: 'Initializing',
@@ -246,6 +250,65 @@ class WhatsAppService {
       messageId: sent?.id?._serialized || sent?.id?.id || null,
       to: normalized,
       body: formattedBody,
+      timestamp: sent?.timestamp || Math.floor(Date.now() / 1000),
+    };
+  }
+
+  /**
+   * Send a media message (image, video, PDF, or document) from a validated local path or public URL.
+   * @param {{ number: string, filePath?: string, url?: string, caption?: string }} params
+   * @returns {Promise<{ messageId: string | null, to: string, source: string, mimetype: string | null, caption: string | null, timestamp: number }>}
+   */
+  async sendMediaMessage({ number, filePath, url, caption }) {
+    this.ensureReady();
+
+    const normalized = normalizePhoneNumber(number);
+    if (!normalized) {
+      throw new AppError('Invalid recipient phone number', 400, 'INVALID_PHONE_NUMBER');
+    }
+
+    const hasFilePath = typeof filePath === 'string' && filePath.trim() !== '';
+    const hasUrl = typeof url === 'string' && url.trim() !== '';
+
+    if (hasFilePath === hasUrl) {
+      throw new AppError(
+        'Provide exactly one of filePath or url',
+        400,
+        'INVALID_MEDIA_SOURCE'
+      );
+    }
+
+    let media;
+    let sourceType;
+    if (hasFilePath) {
+      const validated = validateLocalMediaPath(filePath, {
+        allowedDir: this.config.mediaAllowedDir,
+        maxBytes: this.config.mediaMaxBytes,
+      });
+      media = this.MessageMediaClass.fromFilePath(validated.safePath);
+      sourceType = 'local';
+    } else {
+      const validated = await assertSafeResolvedMediaUrl(url);
+      media = await this.MessageMediaClass.fromUrl(validated.safeUrl, {
+        unsafeMime: true,
+      });
+      sourceType = 'url';
+    }
+
+    const hasCaption = typeof caption === 'string' && caption.trim() !== '';
+    const formattedCaption = hasCaption ? this.formatOutgoingText(caption) : undefined;
+    const sendOptions = formattedCaption ? { caption: formattedCaption } : {};
+
+    const chatId = toWhatsAppId(normalized);
+    const sent = await this.client.sendMessage(chatId, media, sendOptions);
+    this.messageService.recordSentMessage();
+
+    return {
+      messageId: sent?.id?._serialized || sent?.id?.id || null,
+      to: normalized,
+      source: sourceType,
+      mimetype: media?.mimetype || null,
+      caption: formattedCaption || null,
       timestamp: sent?.timestamp || Math.floor(Date.now() / 1000),
     };
   }
