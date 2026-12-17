@@ -124,6 +124,21 @@ function buildConfig(env, options = {}) {
     errors
   );
 
+  const rawMediaDir = (env.MEDIA_ALLOWED_DIR !== undefined && String(env.MEDIA_ALLOWED_DIR).trim() !== '')
+    ? String(env.MEDIA_ALLOWED_DIR).trim()
+    : 'media';
+  const mediaAllowedDir = path.resolve(baseDir, rawMediaDir);
+
+  const mediaMaxSizeMb = parseIntBounded(
+    env.MEDIA_MAX_SIZE_MB,
+    16,
+    'MEDIA_MAX_SIZE_MB',
+    1,
+    100,
+    errors
+  );
+  const mediaMaxBytes = mediaMaxSizeMb * 1024 * 1024;
+
   let webhookUrl = null;
   if (env.WEBHOOK_URL !== undefined && String(env.WEBHOOK_URL).trim() !== '') {
     const rawUrl = String(env.WEBHOOK_URL).trim();
@@ -177,6 +192,8 @@ function buildConfig(env, options = {}) {
     whatsappAuthPath: authPath,
     messagePrefix,
     maxStoredMessages,
+    mediaAllowedDir,
+    mediaMaxBytes,
     webhookUrl,
     webhookTimeout,
     webhookRetries,
