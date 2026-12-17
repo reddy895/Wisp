@@ -243,3 +243,74 @@ Optional query parameters:
   }
 }
 ```
+
+## Integration Examples
+
+### Python (`requests`)
+
+Send a WhatsApp alert from an AI/ML project (such as NexGuard, UAV Drone Detection, or Women Safety):
+
+```python
+import requests
+
+response = requests.post(
+    "http://localhost:3000/api/send",
+    headers={"x-api-key": "YOUR_API_KEY"},
+    json={
+        "number": "919XXXXXXXXX",
+        "message": "WISP test alert"
+    }
+)
+
+print(response.json())
+```
+
+See [examples/python/send_alert.py](examples/python/send_alert.py) for text + media sending helpers.
+
+### Python Webhook Receiver
+
+Configure `WEBHOOK_URL=http://127.0.0.1:5001/wisp-webhook` in `.env` and run:
+
+```bash
+python3 examples/python/webhook_receiver.py
+```
+
+WISP sends an HTTP `POST` with `Content-Type: application/json` and `X-WISP-Event: message.received`:
+
+```json
+{
+  "event": "message.received",
+  "timestamp": "2026-12-17T16:00:00.123Z",
+  "data": {
+    "id": "false_919XXXXXXXXX@c.us_3EB0...",
+    "from": "919XXXXXXXXX",
+    "body": "Help needed",
+    "timestamp": 1700000100,
+    "type": "chat",
+    "hasMedia": false,
+    "receivedAt": "2026-12-17T16:00:00.120Z"
+  }
+}
+```
+
+Transient failures (`5xx`, `429`, timeouts, network errors) are retried with exponential backoff up to `WEBHOOK_RETRIES` times, each bounded by `WEBHOOK_TIMEOUT` ms.
+
+### JavaScript (`fetch`)
+
+```javascript
+const response = await fetch('http://localhost:3000/api/send', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'x-api-key': 'YOUR_API_KEY',
+  },
+  body: JSON.stringify({
+    number: '919XXXXXXXXX',
+    message: 'Hello from Node.js!',
+  }),
+});
+
+console.log(await response.json());
+```
+
+See [examples/javascript/send_message.js](examples/javascript/send_message.js) and [examples/javascript/webhook_receiver.js](examples/javascript/webhook_receiver.js).
