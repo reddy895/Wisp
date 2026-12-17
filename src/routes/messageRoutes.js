@@ -75,6 +75,42 @@ function createMessageRoutes({ config, whatsappService, messageService }) {
     }
   });
 
+  router.post('/send-media', async (req, res, next) => {
+    try {
+      const { number, filePath, url, caption } = req.body || {};
+
+      if (caption !== undefined && caption !== null && typeof caption !== 'string') {
+        throw new AppError('caption must be a string when provided', 400, 'INVALID_CAPTION');
+      }
+
+      const hasFilePath = typeof filePath === 'string' && filePath.trim() !== '';
+      const hasUrl = typeof url === 'string' && url.trim() !== '';
+      if (hasFilePath === hasUrl) {
+        throw new AppError(
+          'Provide exactly one of filePath or url',
+          400,
+          'INVALID_MEDIA_SOURCE'
+        );
+      }
+
+      const targetNumber = resolveTargetNumber(number, config);
+      const result = await whatsappService.sendMediaMessage({
+        number: targetNumber,
+        filePath,
+        url,
+        caption,
+      });
+
+      res.status(200).json({
+        success: true,
+        status: 'sent',
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
 
