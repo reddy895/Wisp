@@ -91,4 +91,29 @@ describe('config', () => {
     assert.equal(logger.getLevel(), 'warn');
     assert.equal(logger.redactString(`Key=${config.apiKey}`), 'Key=[REDACTED]');
   });
+
+  it('parses media bounds and optional PUPPETEER_EXECUTABLE_PATH', () => {
+    const config = buildConfig(
+      {
+        WISP_API_KEY: 'media_and_chrome_test_key',
+        MEDIA_ALLOWED_DIR: './custom_media',
+        MEDIA_MAX_SIZE_MB: '25',
+        PUPPETEER_EXECUTABLE_PATH: '/usr/bin/chromium',
+      },
+      { baseDir: '/tmp/wisp-base' }
+    );
+
+    assert.equal(config.mediaAllowedDir, path.resolve('/tmp/wisp-base', 'custom_media'));
+    assert.equal(config.mediaMaxBytes, 25 * 1024 * 1024);
+    assert.equal(config.puppeteerExecutablePath, '/usr/bin/chromium');
+
+    assert.throws(
+      () =>
+        buildConfig({
+          WISP_API_KEY: 'media_and_chrome_test_key',
+          MEDIA_MAX_SIZE_MB: '500',
+        }),
+      /MEDIA_MAX_SIZE_MB must be between 1 and 100/
+    );
+  });
 });
