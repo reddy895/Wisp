@@ -1,5 +1,6 @@
 'use strict';
 
+const { setTimeout: delay } = require('node:timers/promises');
 const logger = require('../utils/logger');
 
 class WebhookService {
@@ -75,7 +76,8 @@ class WebhookService {
   }
 
   /**
-   * Dispatch an incoming message payload to the configured webhook URL.
+   * Dispatch an incoming message payload to the configured webhook URL with retry logic.
+   * Retries transient network errors, timeouts, 429, and 5xx responses using exponential backoff.
    * @param {object} message
    * @returns {Promise<{ delivered: boolean, skipped?: boolean, attempts: number, status?: number, error?: string }>}
    */
@@ -96,22 +98,53 @@ class WebhookService {
       return { delivered: false, attempts: 0, error: 'Payload serialization failed' };
     }
 
-    const result = await this.sendAttempt(payloadJson);
-    if (result.ok) {
-      logger.debug('Webhook delivered', { status: result.status, messageId: message?.id });
-      return { delivered: true, attempts: 1, status: result.status };
+    const totalAttempts = 1 + Math.max(0, this.maxRetries);
+    let lastResult = null;
+
+    for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
+      lastResult = await this.sendAttempt(payloadJson);
+
+      if (lastResult.ok) {
+        logger.debug('Webhook delivered', {
+          status: lastResult.status,
+          attempts: attempt,
+          messageId: message?.id,
+        });
+        return {
+          delivered: true,
+          attempts: attempt,
+          status: lastResult.status,
+        };
+      }
+
+      const canRetry = lastResult.retryable && attempt < totalAttempts;
+      logger.warn('Webhook delivery attempt failed', {
+        attempt,
+        totalAttempts,
+        status: lastResult.status,
+        retryable: lastResult.retryable,
+        error: lastResult.error,
+        messageId: message?.id,
+      });
+
+      if (!canRetry) {
+        return {
+          delivered: false,
+          attempts: attempt,
+          status: lastResult.status,
+          error: lastResult.error,
+        };
+      }
+
+      const backoffMs = this.baseDelayMs * (2 ** (attempt - 1));
+      await delay(backoffMs);
     }
 
-    logger.warn('Webhook delivery failed', {
-      status: result.status,
-      error: result.error,
-      messageId: message?.id,
-    });
     return {
       delivered: false,
-      attempts: 1,
-      status: result.status,
-      error: result.error,
+      attempts: totalAttempts,
+      status: lastResult?.status || 0,
+      error: lastResult?.error || 'Webhook delivery failed',
     };
   }
 }
