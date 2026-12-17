@@ -104,3 +104,142 @@ On first launch:
 3. Open **WhatsApp** on your phone -> **Linked Devices** -> **Link a Device** -> scan the terminal QR code.
 4. WISP logs `Authenticated` and then `Connected`.
 5. Your session is saved under `.wisp_auth/` (via `LocalAuth`), so subsequent restarts reconnect automatically without scanning again.
+
+## REST API Reference
+
+Base URL: `http://127.0.0.1:3000` (configurable via `HOST` and `PORT`).
+
+All message-sending and message-retrieval endpoints require the `x-api-key` header matching `WISP_API_KEY`.
+
+### 1. Service Status
+
+`GET /api/status` (no API key required; exposes no session data or message content)
+
+Response `200 OK`:
+
+```json
+{
+  "success": true,
+  "service": "wisp",
+  "connectionStatus": "Connected",
+  "ready": true,
+  "authenticated": true,
+  "uptimeSeconds": 124,
+  "messagesSent": 4,
+  "messagesReceived": 2
+}
+```
+
+### 2. Send Text Message
+
+`POST /api/send`
+
+Headers: `x-api-key: YOUR_API_KEY`, `Content-Type: application/json`
+
+Request body (explicit number):
+
+```json
+{
+  "number": "919XXXXXXXXX",
+  "message": "Hello from WISP!"
+}
+```
+
+Request body (using `DEFAULT_TARGET_NUMBER`):
+
+```json
+{
+  "message": "NexGuard: Accident detected!"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "success": true,
+  "status": "sent",
+  "data": {
+    "messageId": "true_919XXXXXXXXX@c.us_3EB0...",
+    "to": "919XXXXXXXXX",
+    "body": "[WISP] Hello from WISP!",
+    "timestamp": 1700000000
+  }
+}
+```
+
+Error responses:
+- `400`: Missing/invalid phone number or empty message
+- `401` / `403`: Missing/invalid `x-api-key` or number blocked by `ALLOWED_TARGET_NUMBERS`
+- `503`: WhatsApp client is not ready yet (`WHATSAPP_NOT_READY`)
+
+### 3. Send Media
+
+`POST /api/send-media`
+
+Supports images (`.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`), videos (`.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`), audio (`.mp3`, `.ogg`, `.wav`, `.m4a`), PDFs (`.pdf`), and documents (`.doc`, `.docx`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.txt`, `.csv`, `.zip`).
+
+Provide **either** `filePath` (resolved safely inside `MEDIA_ALLOWED_DIR`, default `./media`) **or** `url` (public `http://` or `https://` URL; private/loopback/SSRF targets are blocked).
+
+```json
+{
+  "number": "919XXXXXXXXX",
+  "filePath": "alert_frame.png",
+  "caption": "UAV Drone Detection snapshot"
+}
+```
+
+Or with a public URL:
+
+```json
+{
+  "url": "https://example.com/report.pdf",
+  "caption": "Incident report PDF"
+}
+```
+
+### 4. Retrieve Recent Messages
+
+`GET /api/messages`
+
+Optional query parameters:
+- `limit`: integer `1..1000` (returns most recent messages first)
+- `sender`: filter by sender number (e.g. `919XXXXXXXXX`)
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "messages": [
+    {
+      "id": "false_919XXXXXXXXX@c.us_3EB0...",
+      "from": "919XXXXXXXXX",
+      "body": "STATUS?",
+      "timestamp": 1700000100,
+      "type": "chat",
+      "hasMedia": false,
+      "receivedAt": "2026-12-17T16:00:00.000Z"
+    }
+  ]
+}
+```
+
+### 5. Retrieve Latest Message
+
+`GET /api/messages/latest`
+
+```json
+{
+  "success": true,
+  "hasMessage": true,
+  "message": {
+    "id": "false_919XXXXXXXXX@c.us_3EB0...",
+    "from": "919XXXXXXXXX",
+    "body": "STATUS?",
+    "timestamp": 1700000100,
+    "type": "chat",
+    "hasMedia": false,
+    "receivedAt": "2026-12-17T16:00:00.000Z"
+  }
+}
+```
