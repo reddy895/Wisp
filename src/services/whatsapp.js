@@ -121,6 +121,72 @@ class WhatsAppService {
   }
 
   /**
+   * Initialize the whatsapp-web.js client with LocalAuth session persistence.
+   * @returns {Promise<void>}
+   */
+  async initialize() {
+    if (this.client) {
+      return;
+    }
+
+    this.setState(CONNECTION_STATES.INITIALIZING, {
+      sessionName: this.config.whatsappSessionName,
+    });
+
+    this.client = new this.ClientClass({
+      authStrategy: new this.LocalAuthClass({
+        clientId: this.config.whatsappSessionName,
+        dataPath: this.config.whatsappAuthPath,
+      }),
+      puppeteer: this.buildPuppeteerOptions(),
+    });
+
+    this.attachEventListeners();
+    await this.client.initialize();
+  }
+
+  /**
+   * Register WhatsApp lifecycle and QR events on the underlying client.
+   */
+  attachEventListeners() {
+    this.client.on('qr', (qr) => {
+      this.isReady = false;
+      this.isAuthenticated = false;
+      this.setState(CONNECTION_STATES.WAITING_FOR_QR);
+      console.log('\nScan this QR code in WhatsApp -> Linked Devices -> Link a Device:\n');
+      this.qrcodeLib.generate(qr, { small: true });
+      console.log('');
+    });
+
+    this.client.on('authenticated', () => {
+      this.isAuthenticated = true;
+      this.lastDisconnectReason = null;
+      this.setState(CONNECTION_STATES.AUTHENTICATED);
+    });
+
+    this.client.on('ready', () => {
+      this.isAuthenticated = true;
+      this.isReady = true;
+      this.lastDisconnectReason = null;
+      this.setState(CONNECTION_STATES.CONNECTED);
+    });
+
+    this.client.on('auth_failure', (message) => {
+      this.isReady = false;
+      this.isAuthenticated = false;
+      this.lastDisconnectReason = message || 'Authentication failure';
+      this.setState(CONNECTION_STATES.AUTH_FAILURE, { reason: this.lastDisconnectReason });
+    });
+
+    this.client.on('disconnected', (reason) => {
+      this.isReady = false;
+      this.isAuthenticated = false;
+      this.lastDisconnectReason = reason || 'Disconnected';
+      this.setState(CONNECTION_STATES.DISCONNECTED, { reason: this.lastDisconnectReason });
+    });
+  }
+
+  /**
    * Return current status snapshot without exposing session credentials.
    * @returns {object}
    */
