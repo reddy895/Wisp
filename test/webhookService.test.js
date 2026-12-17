@@ -129,4 +129,60 @@ describe('WebhookService', () => {
       await srv.close();
     }
   });
+
+  it('does not retry 4xx client errors and rejects non-HTTP webhook URLs', async () => {
+    assert.throws(() => new WebhookService({ webhookUrl: 'ftp://example.com/hook' }), /http:\/\/ or https:\/\//);
+
+    let hits = 0;
+    const srv = await startTestServer((req, res) => {
+      hits += 1;
+      req.resume();
+      res.writeHead(400);
+      res.end('Bad Request');
+    });
+
+    try {
+      const svc = new WebhookService({
+        webhookUrl: srv.url,
+        timeoutMs: 1000,
+        maxRetries: 3,
+        baseDelayMs: 10,
+      });
+
+      const result = await svc.dispatch({ id: 'msg-400', body: 'Bad payload' });
+      assert.equal(result.delivered, false);
+      assert.equal(result.status, 400);
+      assert.equal(result.attempts, 1);
+      assert.equal(hits, 1);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('stops after exhausting maxRetries on persistent 500 errors', async () => {
+    let hits = 0;
+    const srv = await startTestServer((req, res) => {
+      hits += 1;
+      req.resume();
+      res.writeHead(500);
+      res.end('Server error');
+    });
+
+    try {
+      const svc = new WebhookService({
+        webhookUrl: srv.url,
+        timeoutMs: 1000,
+        maxRetries: 2,
+        baseDelayMs: 10,
+      });
+
+      const result = await svc.dispatch({ id: 'msg-500', body: 'Fail all' });
+      assert.equal(result.delivered, false);
+      assert.equal(result.status, 500);
+      assert.equal(result.attempts, 3);
+      assert.equal(hits, 3);
+    } finally {
+      await srv.close();
+    }
+  });
 });
