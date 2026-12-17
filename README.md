@@ -46,3 +46,61 @@ wisp/
 ├── .gitignore
 └── package.json
 ```
+
+## Prerequisites
+
+- **Node.js** `>= 18.0.0` (tested on Node 22)
+- **Google Chrome or Chromium** installed locally (WISP auto-detects Chrome on Ubuntu and Windows, or you can set `PUPPETEER_EXECUTABLE_PATH`)
+
+## Installation
+
+1. Clone the repository and enter the folder:
+
+   ```bash
+   git clone https://github.com/reddy895/Wisp.git
+   cd Wisp
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+   > If Puppeteer fails downloading its bundled browser (for example behind a proxy or if you already have Chrome installed), run:
+   > ```bash
+   > PUPPETEER_SKIP_DOWNLOAD=true npm install
+   > ```
+
+3. Create your `.env` file from `.env.example`:
+
+   - **Ubuntu / macOS**: `cp .env.example .env`
+   - **Windows (PowerShell)**: `Copy-Item .env.example .env`
+
+4. Edit `.env` and configure at minimum:
+
+   - `WISP_API_KEY`: Set a strong random key (minimum 8 characters; WISP rejects the example placeholder on startup).
+   - `DEFAULT_TARGET_NUMBER`: Optional default recipient in international format without `+` or spaces (e.g. `919876543210`), or leave empty.
+   - `ALLOWED_TARGET_NUMBERS`: Optional comma-separated recipient allowlist. Leave empty to permit any valid international number.
+
+## Running WISP & QR Authentication
+
+Start the service:
+
+```bash
+npm start
+```
+
+For development auto-reload on file changes:
+
+```bash
+npm run dev
+```
+
+On first launch:
+
+1. WISP prints `WhatsApp state: Initializing` and launches headless Chrome.
+2. When prompted `WhatsApp state: Waiting for QR scan`, a QR code renders directly in your terminal.
+3. Open **WhatsApp** on your phone -> **Linked Devices** -> **Link a Device** -> scan the terminal QR code.
+4. WISP logs `Authenticated` and then `Connected`.
+5. Your session is saved under `.wisp_auth/` (via `LocalAuth`), so subsequent restarts reconnect automatically without scanning again.
