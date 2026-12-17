@@ -1,0 +1,35 @@
+{
+  "name": "wisp",
+  "version": "1.0.0",
+  "description": "Reusable local WhatsApp automation service with Express REST API and webhook support",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "whatsapp-web.js",
+    "automation",
+    "bot",
+    "express",
+    "webhook",
+    "local"
+  ],
+  "author": "reddy895",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.26.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
