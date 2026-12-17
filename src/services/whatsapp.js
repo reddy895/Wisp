@@ -5,6 +5,8 @@ const path = require('node:path');
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const logger = require('../utils/logger');
+const { AppError } = require('../middleware/errorHandler');
+const { toWhatsAppId, normalizePhoneNumber } = require('../utils/phoneValidator');
 
 const CONNECTION_STATES = Object.freeze({
   INITIALIZING: 'Initializing',
@@ -184,6 +186,68 @@ class WhatsAppService {
       this.lastDisconnectReason = reason || 'Disconnected';
       this.setState(CONNECTION_STATES.DISCONNECTED, { reason: this.lastDisconnectReason });
     });
+  }
+
+  /**
+   * Ensure the WhatsApp client is connected and ready before sending.
+   */
+  ensureReady() {
+    if (!this.client || !this.isReady) {
+      throw new AppError(
+        `WhatsApp client is not ready (current state: ${this.connectionStatus})`,
+        503,
+        'WHATSAPP_NOT_READY'
+      );
+    }
+  }
+
+  /**
+   * Apply optional MESSAGE_PREFIX without duplicating an already prefixed message.
+   * @param {string} message
+   * @returns {string}
+   */
+  formatOutgoingText(message) {
+    const trimmed = String(message).trim();
+    const prefix = this.config.messagePrefix;
+    if (!prefix) {
+      return trimmed;
+    }
+    if (trimmed.startsWith(prefix)) {
+      return trimmed;
+    }
+    return `${prefix} ${trimmed}`;
+  }
+
+  /**
+   * Send a plain text WhatsApp message to a normalized recipient number.
+   * @param {string} number
+   * @param {string} message
+   * @returns {Promise<{ messageId: string | null, to: string, body: string, timestamp: number }>}
+   */
+  async sendTextMessage(number, message) {
+    this.ensureReady();
+
+    const normalized = normalizePhoneNumber(number);
+    if (!normalized) {
+      throw new AppError('Invalid recipient phone number', 400, 'INVALID_PHONE_NUMBER');
+    }
+
+    if (typeof message !== 'string' || !message.trim()) {
+      throw new AppError('Message body must be a non-empty string', 400, 'INVALID_MESSAGE');
+    }
+
+    const chatId = toWhatsAppId(normalized);
+    const formattedBody = this.formatOutgoingText(message);
+
+    const sent = await this.client.sendMessage(chatId, formattedBody);
+    this.messageService.recordSentMessage();
+
+    return {
+      messageId: sent?.id?._serialized || sent?.id?.id || null,
+      to: normalized,
+      body: formattedBody,
+      timestamp: sent?.timestamp || Math.floor(Date.now() / 1000),
+    };
   }
 
   /**
