@@ -241,3 +241,83 @@ describe('POST /api/send-media', () => {
     assert.equal(resPrivateUrl.status, 403);
   });
 });
+
+describe('GET /api/messages and GET /api/messages/latest', () => {
+  let ctx;
+
+  beforeEach(async () => {
+    ctx = await startTestApp();
+    await ctx.whatsappService.initialize();
+  });
+
+  afterEach(async () => {
+    await ctx.whatsappService.destroy();
+    await ctx.close();
+  });
+
+  it('requires API key and returns empty collection when no messages exist', async () => {
+    const unauth = await fetch(`${ctx.baseUrl}/api/messages`);
+    assert.equal(unauth.status, 401);
+
+    const listRes = await fetch(`${ctx.baseUrl}/api/messages`, {
+      headers: { 'x-api-key': ctx.config.apiKey },
+    });
+    assert.equal(listRes.status, 200);
+    const listBody = await listRes.json();
+    assert.equal(listBody.count, 0);
+    assert.deepEqual(listBody.messages, []);
+
+    const latestRes = await fetch(`${ctx.baseUrl}/api/messages/latest`, {
+      headers: { 'x-api-key': ctx.config.apiKey },
+    });
+    assert.equal(latestRes.status, 200);
+    const latestBody = await latestRes.json();
+    assert.equal(latestBody.hasMessage, false);
+    assert.equal(latestBody.message, null);
+  });
+
+  it('retrieves stored messages with limit/sender filters and latest message', async () => {
+    ctx.messageService.addIncomingMessage({
+      id: 'm1',
+      from: '919111111111',
+      body: 'First',
+      timestamp: 100,
+      type: 'chat',
+    });
+    ctx.messageService.addIncomingMessage({
+      id: 'm2',
+      from: '919222222222',
+      body: 'Second',
+      timestamp: 200,
+      type: 'chat',
+    });
+    ctx.messageService.addIncomingMessage({
+      id: 'm3',
+      from: '919111111111',
+      body: 'Third',
+      timestamp: 300,
+      type: 'chat',
+    });
+
+    const filteredRes = await fetch(`${ctx.baseUrl}/api/messages?sender=919111111111&limit=1`, {
+      headers: { 'x-api-key': ctx.config.apiKey },
+    });
+    assert.equal(filteredRes.status, 200);
+    const filteredBody = await filteredRes.json();
+    assert.equal(filteredBody.count, 1);
+    assert.equal(filteredBody.messages[0].id, 'm3');
+
+    const latestRes = await fetch(`${ctx.baseUrl}/api/messages/latest`, {
+      headers: { 'x-api-key': ctx.config.apiKey },
+    });
+    assert.equal(latestRes.status, 200);
+    const latestBody = await latestRes.json();
+    assert.equal(latestBody.hasMessage, true);
+    assert.equal(latestBody.message.id, 'm3');
+
+    const badLimit = await fetch(`${ctx.baseUrl}/api/messages?limit=abc`, {
+      headers: { 'x-api-key': ctx.config.apiKey },
+    });
+    assert.equal(badLimit.status, 400);
+  });
+});
