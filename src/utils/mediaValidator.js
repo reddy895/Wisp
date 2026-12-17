@@ -2,6 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const net = require('node:net');
+const dns = require('node:dns').promises;
 
 const ALLOWED_EXTENSIONS = new Map([
   // Images
@@ -126,9 +128,144 @@ function validateLocalMediaPath(inputPath, options = {}) {
   };
 }
 
+/**
+ * Determine whether an IPv4 or IPv6 address belongs to a private, loopback, or reserved range.
+ * @param {string} ip
+ * @returns {boolean}
+ */
+function isPrivateOrReservedIp(ip) {
+  if (!ip) return true;
+  const cleanIp = ip.startsWith('[') && ip.endsWith(']') ? ip.slice(1, -1) : ip;
+
+  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
+  const v4Mapped = cleanIp.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (v4Mapped) {
+    return isPrivateOrReservedIp(v4Mapped[1]);
+  }
+
+  if (net.isIPv4(cleanIp)) {
+    const parts = cleanIp.split('.').map((octet) => Number.parseInt(octet, 10));
+    const [a, b] = parts;
+    if (a === 0) return true; // 0.0.0.0/8
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 127) return true; // 127.0.0.0/8 loopback
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a >= 224) return true; // multicast & reserved
+    return false;
+  }
+
+  if (net.isIPv6(cleanIp)) {
+    const lower = cleanIp.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) return true;
+    if (lower.startsWith('ff')) return true; // multicast
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Validate that a remote media URL is well-formed HTTP/HTTPS and does not target local/private hosts.
+ * @param {string} inputUrl
+ * @param {{ allowPrivateHosts?: boolean }} [options]
+ * @returns {{ safeUrl: string, hostname: string, protocol: string }}
+ */
+function validateMediaUrl(inputUrl, options = {}) {
+  if (typeof inputUrl !== 'string' || !inputUrl.trim()) {
+    throw new MediaValidationError('url must be a non-empty string');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(inputUrl.trim());
+  } catch {
+    throw new MediaValidationError('Invalid media URL');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new MediaValidationError('Media URL must use http:// or https:// protocol');
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new MediaValidationError('Media URL must not include embedded credentials');
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!options.allowPrivateHosts) {
+    if (
+      hostname === 'localhost' ||
+      hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') ||
+      hostname.endsWith('.internal')
+    ) {
+      throw new MediaValidationError('Media URL cannot target localhost or internal hostnames', 403);
+    }
+
+    const strippedHost = hostname.startsWith('[') && hostname.endsWith(']')
+      ? hostname.slice(1, -1)
+      : hostname;
+    if (net.isIP(strippedHost) && isPrivateOrReservedIp(strippedHost)) {
+      throw new MediaValidationError('Media URL cannot target private or loopback IP addresses', 403);
+    }
+  }
+
+  return {
+    safeUrl: parsed.toString(),
+    hostname,
+    protocol: parsed.protocol,
+  };
+}
+
+/**
+ * Resolve DNS for a validated media URL and verify it does not resolve to a private/reserved IP.
+ * @param {string} inputUrl
+ * @param {{ allowPrivateHosts?: boolean, lookupFn?: typeof dns.lookup }} [options]
+ * @returns {Promise<{ safeUrl: string, hostname: string, protocol: string }>}
+ */
+async function assertSafeResolvedMediaUrl(inputUrl, options = {}) {
+  const validated = validateMediaUrl(inputUrl, options);
+  if (options.allowPrivateHosts) {
+    return validated;
+  }
+
+  const strippedHost = validated.hostname.startsWith('[') && validated.hostname.endsWith(']')
+    ? validated.hostname.slice(1, -1)
+    : validated.hostname;
+  if (net.isIP(strippedHost)) {
+    return validated;
+  }
+
+  const lookupFn = options.lookupFn || dns.lookup;
+  let records;
+  try {
+    records = await lookupFn(strippedHost, { all: true });
+  } catch {
+    throw new MediaValidationError('Unable to resolve media URL hostname', 400);
+  }
+
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new MediaValidationError('Unable to resolve media URL hostname', 400);
+  }
+
+  for (const record of records) {
+    if (isPrivateOrReservedIp(record.address)) {
+      throw new MediaValidationError('Media URL resolves to a restricted private or loopback IP address', 403);
+    }
+  }
+
+  return validated;
+}
+
 module.exports = {
   ALLOWED_EXTENSIONS,
   DEFAULT_MAX_BYTES,
   MediaValidationError,
   validateLocalMediaPath,
+  isPrivateOrReservedIp,
+  validateMediaUrl,
+  assertSafeResolvedMediaUrl,
 };
