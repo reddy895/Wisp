@@ -221,6 +221,22 @@ function validateMediaUrl(inputUrl, options = {}) {
 }
 
 /**
+ * Validate that exactly one of filePath or url is supplied.
+ * @param {{ filePath?: unknown, url?: unknown }} params
+ * @returns {'local' | 'url'}
+ */
+function validateMediaSource({ filePath, url }) {
+  const hasFilePath = typeof filePath === 'string' && filePath.trim() !== '';
+  const hasUrl = typeof url === 'string' && url.trim() !== '';
+
+  if (hasFilePath === hasUrl) {
+    throw new MediaValidationError('Provide exactly one of filePath or url', 400);
+  }
+
+  return hasFilePath ? 'local' : 'url';
+}
+
+/**
  * Resolve DNS for a validated media URL and verify it does not resolve to a private/reserved IP.
  * @param {string} inputUrl
  * @param {{ allowPrivateHosts?: boolean, lookupFn?: typeof dns.lookup }} [options]
@@ -268,4 +284,5 @@ module.exports = {
   isPrivateOrReservedIp,
   validateMediaUrl,
   assertSafeResolvedMediaUrl,
+  validateMediaSource,
 };

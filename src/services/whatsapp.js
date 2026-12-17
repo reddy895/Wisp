@@ -14,6 +14,7 @@ const {
 const {
   validateLocalMediaPath,
   assertSafeResolvedMediaUrl,
+  validateMediaSource,
 } = require('../utils/mediaValidator');
 
 const CONNECTION_STATES = Object.freeze({
@@ -370,32 +371,20 @@ class WhatsAppService {
       throw new AppError('Invalid recipient phone number', 400, 'INVALID_PHONE_NUMBER');
     }
 
-    const hasFilePath = typeof filePath === 'string' && filePath.trim() !== '';
-    const hasUrl = typeof url === 'string' && url.trim() !== '';
-
-    if (hasFilePath === hasUrl) {
-      throw new AppError(
-        'Provide exactly one of filePath or url',
-        400,
-        'INVALID_MEDIA_SOURCE'
-      );
-    }
+    const sourceType = validateMediaSource({ filePath, url });
 
     let media;
-    let sourceType;
-    if (hasFilePath) {
+    if (sourceType === 'local') {
       const validated = validateLocalMediaPath(filePath, {
         allowedDir: this.config.mediaAllowedDir,
         maxBytes: this.config.mediaMaxBytes,
       });
       media = this.MessageMediaClass.fromFilePath(validated.safePath);
-      sourceType = 'local';
     } else {
       const validated = await assertSafeResolvedMediaUrl(url);
       media = await this.MessageMediaClass.fromUrl(validated.safeUrl, {
         unsafeMime: true,
       });
-      sourceType = 'url';
     }
 
     const hasCaption = typeof caption === 'string' && caption.trim() !== '';

@@ -3,6 +3,7 @@
 const express = require('express');
 const { AppError } = require('../middleware/errorHandler');
 const { normalizePhoneNumber, isNumberAllowed } = require('../utils/phoneValidator');
+const { validateMediaSource } = require('../utils/mediaValidator');
 
 /**
  * Resolve and validate target phone number against request payload, default target, and allowlist.
@@ -93,15 +94,7 @@ function createMessageRoutes({ config, whatsappService, messageService }) {
         throw new AppError('caption must be a string when provided', 400, 'INVALID_CAPTION');
       }
 
-      const hasFilePath = typeof filePath === 'string' && filePath.trim() !== '';
-      const hasUrl = typeof url === 'string' && url.trim() !== '';
-      if (hasFilePath === hasUrl) {
-        throw new AppError(
-          'Provide exactly one of filePath or url',
-          400,
-          'INVALID_MEDIA_SOURCE'
-        );
-      }
+      validateMediaSource({ filePath, url });
 
       const targetNumber = resolveTargetNumber(number, config);
       const result = await whatsappService.sendMediaMessage({
