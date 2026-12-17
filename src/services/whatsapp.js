@@ -6,7 +6,11 @@ const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
-const { toWhatsAppId, normalizePhoneNumber } = require('../utils/phoneValidator');
+const {
+  toWhatsAppId,
+  fromWhatsAppId,
+  normalizePhoneNumber,
+} = require('../utils/phoneValidator');
 const {
   validateLocalMediaPath,
   assertSafeResolvedMediaUrl,
@@ -190,6 +194,67 @@ class WhatsAppService {
       this.lastDisconnectReason = reason || 'Disconnected';
       this.setState(CONNECTION_STATES.DISCONNECTED, { reason: this.lastDisconnectReason });
     });
+
+    this.client.on('message', (msg) => {
+      this.handleIncomingMessage(msg).catch((err) => {
+        logger.error('Failed to process incoming WhatsApp message', { error: err });
+      });
+    });
+  }
+
+  /**
+   * Process an incoming WhatsApp message, store it in memory with deduplication,
+   * and dispatch to the configured webhook URL if enabled.
+   * @param {object} rawMessage
+   * @returns {Promise<{ processed: boolean, duplicate?: boolean, reason?: string }>}
+   */
+  async handleIncomingMessage(rawMessage) {
+    if (!rawMessage) {
+      return { processed: false, reason: 'empty_message' };
+    }
+
+    if (rawMessage.fromMe) {
+      return { processed: false, reason: 'outgoing_self_message' };
+    }
+
+    if (rawMessage.isStatus || rawMessage.from === 'status@broadcast') {
+      return { processed: false, reason: 'status_broadcast' };
+    }
+
+    const messageId = rawMessage?.id?._serialized || rawMessage?.id?.id;
+    if (!messageId) {
+      return { processed: false, reason: 'missing_message_id' };
+    }
+
+    const sender = fromWhatsAppId(rawMessage.from);
+    const result = this.messageService.addIncomingMessage({
+      id: messageId,
+      from: sender,
+      body: typeof rawMessage.body === 'string' ? rawMessage.body : '',
+      timestamp: Number.isFinite(rawMessage.timestamp)
+        ? rawMessage.timestamp
+        : Math.floor(Date.now() / 1000),
+      type: rawMessage.type || 'chat',
+      hasMedia: Boolean(rawMessage.hasMedia),
+    });
+
+    if (result.duplicate) {
+      logger.debug('Skipped duplicate incoming message', { messageId });
+      return { processed: false, duplicate: true };
+    }
+
+    logger.info('Received WhatsApp message', {
+      messageId,
+      from: sender,
+      type: result.message.type,
+      hasMedia: result.message.hasMedia,
+    });
+
+    if (this.webhookService.isEnabled()) {
+      await this.webhookService.dispatch(result.message);
+    }
+
+    return { processed: true, duplicate: false };
   }
 
   /**
