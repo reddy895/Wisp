@@ -30,12 +30,17 @@ describe('Integration examples syntax', () => {
       return;
     }
 
-    for (const rel of [
-      'examples/python/send_alert.py',
-      'examples/python/webhook_receiver.py',
-    ]) {
-      execFileSync('python3', ['-m', 'py_compile', path.join(ROOT, rel)]);
-    }
+    const files = [
+      path.join(ROOT, 'examples/python/send_alert.py'),
+      path.join(ROOT, 'examples/python/webhook_receiver.py'),
+    ];
+    execFileSync('python3', [
+      '-B',
+      '-c',
+      'import os, py_compile, sys, tempfile; [py_compile.compile(p, cfile=os.path.join(tempfile.gettempdir(), os.path.basename(p) + "c"), doraise=True) for p in sys.argv[1:]]',
+      ...files,
+    ]);
     assert.ok(true);
   });
 });
+

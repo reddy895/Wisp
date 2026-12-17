@@ -323,6 +323,18 @@ Run the full automated unit and integration test suite (uses Node.js built-in te
 npm test
 ```
 
+Run syntax verification across `src/` plus the full test suite:
+
+```bash
+npm run verify
+```
+
+Verify live Chromium launch and terminal QR code rendering (uses a temporary isolated auth directory):
+
+```bash
+npm run smoke:qr
+```
+
 ## Troubleshooting (Windows & Ubuntu)
 
 ### Puppeteer / Chromium fails to launch on Ubuntu
