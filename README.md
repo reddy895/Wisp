@@ -314,3 +314,38 @@ console.log(await response.json());
 ```
 
 See [examples/javascript/send_message.js](examples/javascript/send_message.js) and [examples/javascript/webhook_receiver.js](examples/javascript/webhook_receiver.js).
+
+## Running Tests
+
+Run the full automated unit and integration test suite (uses Node.js built-in test runner):
+
+```bash
+npm test
+```
+
+## Troubleshooting (Windows & Ubuntu)
+
+### Puppeteer / Chromium fails to launch on Ubuntu
+- Ensure Google Chrome or Chromium is installed (`which google-chrome` or `which chromium-browser`).
+- Install missing shared libraries if running on a minimal server:
+  ```bash
+  sudo apt-get update && sudo apt-get install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2
+  ```
+- Or set `PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome` in `.env`.
+
+### Chrome not detected on Windows
+- Set `PUPPETEER_EXECUTABLE_PATH` in `.env`, for example:
+  ```env
+  PUPPETEER_EXECUTABLE_PATH=C:\Program Files\Google\Chrome\Application\chrome.exe
+  ```
+
+### `503 WhatsApp client is not ready`
+- Check `GET /api/status` to see the current `connectionStatus`.
+- If `Waiting for QR scan`, scan the QR code in the WISP terminal.
+- If `Authentication failure` or `Disconnected`, stop WISP (`Ctrl+C`), remove `.wisp_auth/`, and restart `npm start` to re-link your device.
+
+### `403 Access denied: filePath must reside inside the allowed media directory`
+- Place local media files inside `./media/` (or your configured `MEDIA_ALLOWED_DIR`) and pass a relative path such as `"filePath": "snapshot.png"`.
+
+### `403 Recipient number is not permitted by ALLOWED_TARGET_NUMBERS`
+- Add the recipient's international number (digits only, no `+` or spaces) to `ALLOWED_TARGET_NUMBERS` in `.env`, or leave `ALLOWED_TARGET_NUMBERS=` empty to allow any valid international number.
