@@ -97,4 +97,30 @@ describe('WISP server lifecycle', () => {
     });
     assert.equal(blockedRes.status, 403);
   });
+
+  it('returns 400 JSON on malformed JSON and array payloads', async () => {
+    const malformed = await fetch(`${baseUrl}/api/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': 'server_lifecycle_test_key',
+      },
+      body: '{"message": "unclosed',
+    });
+    assert.equal(malformed.status, 400);
+    const malformedBody = await malformed.json();
+    assert.equal(malformedBody.message, 'Malformed JSON request body');
+
+    const arrayBody = await fetch(`${baseUrl}/api/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': 'server_lifecycle_test_key',
+      },
+      body: JSON.stringify(['not', 'an', 'object']),
+    });
+    assert.equal(arrayBody.status, 400);
+    const arrayParsed = await arrayBody.json();
+    assert.equal(arrayParsed.message, 'Request body must be a JSON object');
+  });
 });
