@@ -182,3 +182,62 @@ describe('POST /api/send', () => {
     assert.equal(resEmptyMsg.status, 400);
   });
 });
+
+describe('POST /api/send-media', () => {
+  let ctx;
+
+  beforeEach(async () => {
+    ctx = await startTestApp();
+    await ctx.whatsappService.initialize();
+    ctx.whatsappService.client.emit('ready');
+  });
+
+  afterEach(async () => {
+    await ctx.whatsappService.destroy();
+    await ctx.close();
+  });
+
+  it('sends local media from allowed directory with optional caption', async () => {
+    const res = await fetch(`${ctx.baseUrl}/api/send-media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ctx.config.apiKey },
+      body: JSON.stringify({
+        filePath: 'sample.png',
+        caption: 'Camera frame #4',
+      }),
+    });
+
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.data.source, 'local');
+    assert.equal(body.data.to, '919876543210');
+    assert.equal(body.data.caption, '[WISP] Camera frame #4');
+  });
+
+  it('blocks path traversal and conflicting/missing media sources', async () => {
+    const resTraversal = await fetch(`${ctx.baseUrl}/api/send-media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ctx.config.apiKey },
+      body: JSON.stringify({ filePath: '../../etc/passwd' }),
+    });
+    assert.equal(resTraversal.status, 403);
+
+    const resBoth = await fetch(`${ctx.baseUrl}/api/send-media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ctx.config.apiKey },
+      body: JSON.stringify({
+        filePath: 'sample.png',
+        url: 'https://example.com/doc.pdf',
+      }),
+    });
+    assert.equal(resBoth.status, 400);
+
+    const resPrivateUrl = await fetch(`${ctx.baseUrl}/api/send-media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ctx.config.apiKey },
+      body: JSON.stringify({ url: 'http://127.0.0.1:8080/secret.png' }),
+    });
+    assert.equal(resPrivateUrl.status, 403);
+  });
+});
