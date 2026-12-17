@@ -221,8 +221,12 @@ class WhatsAppService {
       return { processed: false, reason: 'outgoing_self_message' };
     }
 
-    if (rawMessage.isStatus || rawMessage.from === 'status@broadcast') {
-      return { processed: false, reason: 'status_broadcast' };
+    if (
+      rawMessage.isStatus ||
+      rawMessage.from === 'status@broadcast' ||
+      (typeof rawMessage.from === 'string' && rawMessage.from.endsWith('@newsletter'))
+    ) {
+      return { processed: false, reason: 'ignored_broadcast' };
     }
 
     const messageId = rawMessage?.id?._serialized || rawMessage?.id?.id;
@@ -231,6 +235,9 @@ class WhatsAppService {
     }
 
     const sender = fromWhatsAppId(rawMessage.from);
+    if (!sender) {
+      return { processed: false, reason: 'missing_sender' };
+    }
     const result = this.messageService.addIncomingMessage({
       id: messageId,
       from: sender,
