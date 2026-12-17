@@ -54,7 +54,17 @@ function resolveTargetNumber(requestedNumber, config) {
 function createMessageRoutes({ config, whatsappService, messageService }) {
   const router = express.Router();
 
-  router.post('/send', async (req, res, next) => {
+  /**
+   * Ensure POST request bodies are JSON objects rather than arrays or primitives.
+   */
+  function requireJsonObjectBody(req, res, next) {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return next(new AppError('Request body must be a JSON object', 400, 'INVALID_BODY'));
+    }
+    return next();
+  }
+
+  router.post('/send', requireJsonObjectBody, async (req, res, next) => {
     try {
       const { number, message } = req.body || {};
 
@@ -75,7 +85,7 @@ function createMessageRoutes({ config, whatsappService, messageService }) {
     }
   });
 
-  router.post('/send-media', async (req, res, next) => {
+  router.post('/send-media', requireJsonObjectBody, async (req, res, next) => {
     try {
       const { number, filePath, url, caption } = req.body || {};
 
