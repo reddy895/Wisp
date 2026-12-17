@@ -14,11 +14,27 @@ class WebhookService {
    * }} [options]
    */
   constructor(options = {}) {
-    this.webhookUrl = options.webhookUrl || null;
+    this.webhookUrl = this.normalizeWebhookUrl(options.webhookUrl);
     this.timeoutMs = options.timeoutMs ?? 5000;
     this.maxRetries = options.maxRetries ?? 3;
     this.baseDelayMs = options.baseDelayMs ?? 300;
     this.fetchFn = options.fetchFn || globalThis.fetch;
+  }
+
+  /**
+   * Validate and normalize an optional webhook URL to http/https only.
+   * @param {string | null | undefined} url
+   * @returns {string | null}
+   */
+  normalizeWebhookUrl(url) {
+    if (url === undefined || url === null || String(url).trim() === '') {
+      return null;
+    }
+    const parsed = new URL(String(url).trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('webhookUrl must use http:// or https:// protocol');
+    }
+    return parsed.toString();
   }
 
   /**
