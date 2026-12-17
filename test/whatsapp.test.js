@@ -213,4 +213,42 @@ describe('WhatsAppService', () => {
     await service.destroy();
     assert.equal(service.getStatus().connectionStatus, CONNECTION_STATES.DISCONNECTED);
   });
+
+  it('ignores status broadcasts, newsletter messages, and self-sent messages', async () => {
+    const { service, messageService } = createService();
+    await service.initialize();
+
+    const r1 = await service.handleIncomingMessage({
+      id: { _serialized: 'st-1' },
+      from: 'status@broadcast',
+      body: 'Status',
+      isStatus: true,
+    });
+    const r2 = await service.handleIncomingMessage({
+      id: { _serialized: 'nl-1' },
+      from: '12345@newsletter',
+      body: 'News',
+    });
+    const r3 = await service.handleIncomingMessage({
+      id: { _serialized: 'me-1' },
+      from: '919876543210@c.us',
+      body: 'Outgoing',
+      fromMe: true,
+    });
+    const r4 = await service.handleIncomingMessage({
+      id: { _serialized: 'dev-1' },
+      from: '919876543210:4@s.whatsapp.net',
+      body: 'Multi-device incoming',
+      type: 'image',
+      hasMedia: true,
+    });
+
+    assert.equal(r1.processed, false);
+    assert.equal(r2.processed, false);
+    assert.equal(r3.processed, false);
+    assert.equal(r4.processed, true);
+    assert.equal(messageService.getStats().receivedCount, 1);
+    assert.equal(messageService.getLatestMessage().from, '919876543210');
+    assert.equal(messageService.getLatestMessage().hasMedia, true);
+  });
 });
