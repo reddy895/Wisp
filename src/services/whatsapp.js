@@ -195,6 +195,10 @@ class WhatsAppService {
       this.setState(CONNECTION_STATES.DISCONNECTED, { reason: this.lastDisconnectReason });
     });
 
+    this.client.on('change_state', (state) => {
+      logger.debug('WhatsApp internal state changed', { state });
+    });
+
     this.client.on('message', (msg) => {
       this.handleIncomingMessage(msg).catch((err) => {
         logger.error('Failed to process incoming WhatsApp message', { error: err });
@@ -393,6 +397,34 @@ class WhatsAppService {
       messagesReceived: stats.receivedCount,
       ...(this.lastDisconnectReason ? { lastDisconnectReason: this.lastDisconnectReason } : {}),
     };
+  }
+
+  /**
+   * Gracefully shut down the WhatsApp client and release Chromium resources.
+   * @returns {Promise<void>}
+   */
+  async destroy() {
+    if (this.isShuttingDown) {
+      return;
+    }
+    this.isShuttingDown = true;
+    this.isReady = false;
+
+    const activeClient = this.client;
+    this.client = null;
+
+    if (activeClient && typeof activeClient.destroy === 'function') {
+      try {
+        await activeClient.destroy();
+      } catch (err) {
+        logger.warn('Error while destroying WhatsApp client during shutdown', { error: err });
+      }
+    }
+
+    if (this.connectionStatus !== CONNECTION_STATES.DISCONNECTED) {
+      this.lastDisconnectReason = 'Process shutdown';
+      this.setState(CONNECTION_STATES.DISCONNECTED, { reason: 'Process shutdown' });
+    }
   }
 }
 
