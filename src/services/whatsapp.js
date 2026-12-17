@@ -216,18 +216,18 @@ class WhatsAppService {
   }
 
   /**
-   * Process an incoming WhatsApp message, store it in memory with deduplication,
-   * and dispatch to the configured webhook URL if enabled.
+   * Normalize and filter a raw whatsapp-web.js message into WISP's standard schema.
+   * Returns `{ ignoreReason }` when the message should not be stored/forwarded.
    * @param {object} rawMessage
-   * @returns {Promise<{ processed: boolean, duplicate?: boolean, reason?: string }>}
+   * @returns {{ message?: object, ignoreReason?: string }}
    */
-  async handleIncomingMessage(rawMessage) {
+  normalizeIncomingMessage(rawMessage) {
     if (!rawMessage) {
-      return { processed: false, reason: 'empty_message' };
+      return { ignoreReason: 'empty_message' };
     }
 
     if (rawMessage.fromMe) {
-      return { processed: false, reason: 'outgoing_self_message' };
+      return { ignoreReason: 'outgoing_self_message' };
     }
 
     if (
@@ -235,37 +235,55 @@ class WhatsAppService {
       rawMessage.from === 'status@broadcast' ||
       (typeof rawMessage.from === 'string' && rawMessage.from.endsWith('@newsletter'))
     ) {
-      return { processed: false, reason: 'ignored_broadcast' };
+      return { ignoreReason: 'ignored_broadcast' };
     }
 
     const messageId = rawMessage?.id?._serialized || rawMessage?.id?.id;
     if (!messageId) {
-      return { processed: false, reason: 'missing_message_id' };
+      return { ignoreReason: 'missing_message_id' };
     }
 
     const sender = fromWhatsAppId(rawMessage.from);
     if (!sender) {
-      return { processed: false, reason: 'missing_sender' };
+      return { ignoreReason: 'missing_sender' };
     }
-    const result = this.messageService.addIncomingMessage({
-      id: messageId,
-      from: sender,
-      body: typeof rawMessage.body === 'string' ? rawMessage.body : '',
-      timestamp: Number.isFinite(rawMessage.timestamp)
-        ? rawMessage.timestamp
-        : Math.floor(Date.now() / 1000),
-      type: rawMessage.type || 'chat',
-      hasMedia: Boolean(rawMessage.hasMedia),
-    });
+
+    return {
+      message: {
+        id: messageId,
+        from: sender,
+        body: typeof rawMessage.body === 'string' ? rawMessage.body : '',
+        timestamp: Number.isFinite(rawMessage.timestamp)
+          ? rawMessage.timestamp
+          : Math.floor(Date.now() / 1000),
+        type: rawMessage.type || 'chat',
+        hasMedia: Boolean(rawMessage.hasMedia),
+      },
+    };
+  }
+
+  /**
+   * Process an incoming WhatsApp message, store it in memory with deduplication,
+   * and dispatch to the configured webhook URL if enabled.
+   * @param {object} rawMessage
+   * @returns {Promise<{ processed: boolean, duplicate?: boolean, reason?: string }>}
+   */
+  async handleIncomingMessage(rawMessage) {
+    const normalized = this.normalizeIncomingMessage(rawMessage);
+    if (!normalized.message) {
+      return { processed: false, reason: normalized.ignoreReason };
+    }
+
+    const result = this.messageService.addIncomingMessage(normalized.message);
 
     if (result.duplicate) {
-      logger.debug('Skipped duplicate incoming message', { messageId });
+      logger.debug('Skipped duplicate incoming message', { messageId: normalized.message.id });
       return { processed: false, duplicate: true };
     }
 
     logger.info('Received WhatsApp message', {
-      messageId,
-      from: sender,
+      messageId: result.message.id,
+      from: result.message.from,
       type: result.message.type,
       hasMedia: result.message.hasMedia,
     });
