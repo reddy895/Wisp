@@ -111,6 +111,13 @@ function buildConfig(env, options = {}) {
     : '.wisp_auth';
   const authPath = path.resolve(baseDir, rawAuthPath);
 
+  const puppeteerExecutablePath = (
+    env.PUPPETEER_EXECUTABLE_PATH !== undefined &&
+    String(env.PUPPETEER_EXECUTABLE_PATH).trim() !== ''
+  )
+    ? String(env.PUPPETEER_EXECUTABLE_PATH).trim()
+    : undefined;
+
   const messagePrefix = env.MESSAGE_PREFIX !== undefined
     ? String(env.MESSAGE_PREFIX).trim()
     : '[WISP]';
@@ -190,6 +197,7 @@ function buildConfig(env, options = {}) {
     allowedTargetNumbers: Object.freeze(allowedTargetNumbers),
     whatsappSessionName: sessionName,
     whatsappAuthPath: authPath,
+    puppeteerExecutablePath,
     messagePrefix,
     maxStoredMessages,
     mediaAllowedDir,
