@@ -111,6 +111,44 @@ function createMessageRoutes({ config, whatsappService, messageService }) {
     }
   });
 
+  router.get('/messages', (req, res, next) => {
+    try {
+      let limit;
+      if (req.query.limit !== undefined) {
+        const rawLimit = String(req.query.limit).trim();
+        if (!/^\d+$/.test(rawLimit)) {
+          throw new AppError('limit query parameter must be a positive integer', 400, 'INVALID_LIMIT');
+        }
+        limit = Number.parseInt(rawLimit, 10);
+        if (limit < 1 || limit > 1000) {
+          throw new AppError('limit must be between 1 and 1000', 400, 'INVALID_LIMIT');
+        }
+      }
+
+      const sender = typeof req.query.sender === 'string' && req.query.sender.trim()
+        ? (normalizePhoneNumber(req.query.sender) || req.query.sender.trim())
+        : undefined;
+
+      const messages = messageService.getMessages({ limit, sender });
+      res.status(200).json({
+        success: true,
+        count: messages.length,
+        messages,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/messages/latest', (req, res) => {
+    const latest = messageService.getLatestMessage();
+    res.status(200).json({
+      success: true,
+      hasMessage: Boolean(latest),
+      message: latest,
+    });
+  });
+
   return router;
 }
 
